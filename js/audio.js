@@ -1,0 +1,570 @@
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+export class Soundscape {
+  constructor() {
+    this.context = null;
+    this.master = null;
+    this.layers = {};
+    this.buses = {};
+    this.enabled = false;
+    this.volume = 0.55;
+    this.scene = null;
+    this.timers = new Set();
+    this.fadeTimer = null;
+    this.whiteBuffer = null;
+    this.brownBuffer = null;
+    this.visibilityHandler = () => this.handleVisibility();
+    document.addEventListener("visibilitychange", this.visibilityHandler);
+  }
+
+  get supported() {
+    return Boolean(window.AudioContext || window.webkitAudioContext);
+  }
+
+  currentMasterLevel() {
+    return this.volume * 0.82;
+  }
+
+  setVolume(value) {
+    this.volume = clamp(Number(value) || 0, 0, 1);
+    if (this.master && this.context) {
+      this.master.gain.setTargetAtTime(this.currentMasterLevel(), this.context.currentTime, 0.12);
+    }
+  }
+
+  setScene(scene) {
+    this.scene = scene;
+    if (this.enabled && this.context && !document.hidden) this.applyScene(scene, false);
+  }
+
+  async enable(scene) {
+    if (!this.supported) throw new Error("La Web Audio API n'est pas disponible dans ce navigateur.");
+    if (scene) this.scene = scene;
+    if (!this.context) this.ensureGraph();
+    if (this.fadeTimer) {
+      clearTimeout(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    await this.context.resume();
+    this.enabled = true;
+    this.applyScene(this.scene, true);
+    this.fadeMaster(this.currentMasterLevel(), 0.7);
+    this.startSchedulers();
+  }
+
+  disable() {
+    this.enabled = false;
+    this.clearTimers();
+    if (!this.context) return;
+    this.fadeMaster(0, 0.55);
+    if (this.fadeTimer) clearTimeout(this.fadeTimer);
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = null;
+      if (!this.enabled && this.context && this.context.state === "running") {
+        this.context.suspend().catch(() => {});
+      }
+    }, 1150);
+  }
+
+  handleVisibility() {
+    if (!this.context) return;
+    if (document.hidden) {
+      this.clearTimers();
+      if (this.context.state === "running") this.context.suspend().catch(() => {});
+      return;
+    }
+    if (this.enabled) {
+      this.context.resume().then(() => {
+        if (!this.enabled || document.hidden) return;
+        this.applyScene(this.scene, true);
+        this.startSchedulers();
+      }).catch(() => {});
+    }
+  }
+
+  fadeMaster(level, duration) {
+    if (!this.master || !this.context) return;
+    const now = this.context.currentTime;
+    const gain = this.master.gain;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(level, now, Math.max(0.04, duration / 3));
+  }
+
+  ensureGraph() {
+    const AudioConstructor = window.AudioContext || window.webkitAudioContext;
+    this.context = new AudioConstructor({ latencyHint: "playback" });
+    const context = this.context;
+    this.master = context.createGain();
+    this.master.gain.value = 0;
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 3;
+    compressor.attack.value = 0.02;
+    compressor.release.value = 0.35;
+    this.master.connect(compressor);
+    compressor.connect(context.destination);
+    this.whiteBuffer = this.createNoiseBuffer("white");
+    this.brownBuffer = this.createNoiseBuffer("brown");
+    this.buildLayers();
+  }
+
+  createNoiseBuffer(kind) {
+    const context = this.context;
+    const length = Math.floor(context.sampleRate * 4);
+    const buffer = context.createBuffer(2, length, context.sampleRate);
+    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+      const data = buffer.getChannelData(channel);
+      if (kind === "brown") {
+        let last = 0;
+        for (let index = 0; index < length; index += 1) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.02 * white) / 1.02;
+          data[index] = clamp(last * 3.4, -1, 1);
+        }
+      } else {
+        for (let index = 0; index < length; index += 1) {
+          data[index] = (Math.random() * 2 - 1) * 0.7;
+        }
+      }
+    }
+    return buffer;
+  }
+
+  createLoopSource(buffer) {
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    return source;
+  }
+
+  addNoiseLayer(name, buffer, buildChain) {
+    const context = this.context;
+    const source = this.createLoopSource(buffer);
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.master);
+    const modulation = context.createGain();
+    modulation.gain.value = 1;
+    modulation.connect(gain);
+    const filter = buildChain(source, modulation);
+    source.start();
+    this.layers[name] = { gain, filter, target: 0 };
+  }
+
+  addModulation(targetParam, frequency, depth) {
+    const context = this.context;
+    const oscillator = context.createOscillator();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    const depthNode = context.createGain();
+    depthNode.gain.value = depth;
+    oscillator.connect(depthNode);
+    depthNode.connect(targetParam);
+    oscillator.start();
+  }
+
+  buildLayers() {
+    const context = this.context;
+    this.addNoiseLayer("wind", this.brownBuffer, (source, output) => {
+      const filter = context.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 320;
+      filter.Q.value = 0.55;
+      source.connect(filter);
+      filter.connect(output);
+      this.addModulation(output.gain, 0.07, 0.11);
+      return filter;
+    });
+
+    this.addNoiseLayer("breeze", this.whiteBuffer, (source, output) => {
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 1050;
+      band.Q.value = 0.6;
+      const high = context.createBiquadFilter();
+      high.type = "highpass";
+      high.frequency.value = 420;
+      source.connect(band);
+      band.connect(high);
+      high.connect(output);
+      this.addModulation(output.gain, 0.11, 0.035);
+      return band;
+    });
+
+    this.addNoiseLayer("rain", this.whiteBuffer, (source, output) => {
+      const high = context.createBiquadFilter();
+      high.type = "highpass";
+      high.frequency.value = 1050;
+      const low = context.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.value = 6200;
+      source.connect(high);
+      high.connect(low);
+      low.connect(output);
+      this.addModulation(output.gain, 0.16, 0.035);
+      return high;
+    });
+
+    this.addNoiseLayer("rainHigh", this.whiteBuffer, (source, output) => {
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 2900;
+      band.Q.value = 0.55;
+      source.connect(band);
+      band.connect(output);
+      return band;
+    });
+
+    this.addNoiseLayer("rainLow", this.brownBuffer, (source, output) => {
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 480;
+      filter.Q.value = 0.4;
+      source.connect(filter);
+      filter.connect(output);
+      return filter;
+    });
+
+    this.addNoiseLayer("leaves", this.whiteBuffer, (source, output) => {
+      const high = context.createBiquadFilter();
+      high.type = "highpass";
+      high.frequency.value = 1900;
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 3400;
+      band.Q.value = 0.5;
+      source.connect(high);
+      high.connect(band);
+      band.connect(output);
+      this.addModulation(output.gain, 0.19, 0.02);
+      return band;
+    });
+
+    this.addNoiseLayer("cold", this.brownBuffer, (source, output) => {
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 175;
+      filter.Q.value = 0.5;
+      source.connect(filter);
+      filter.connect(output);
+      this.addModulation(output.gain, 0.05, 0.03);
+      return filter;
+    });
+
+    const cricketGain = context.createGain();
+    cricketGain.gain.value = 0;
+    cricketGain.connect(this.master);
+    const cricketSpecs = [
+      { frequency: 4150, lfoRate: 25, level: 0.5 },
+      { frequency: 4580, lfoRate: 20, level: 0.34 }
+    ];
+    for (const spec of cricketSpecs) {
+      const oscillator = context.createOscillator();
+      oscillator.type = "triangle";
+      oscillator.frequency.value = spec.frequency;
+      const amplitude = context.createGain();
+      amplitude.gain.value = 0.5;
+      const pulse = context.createOscillator();
+      pulse.type = "sawtooth";
+      pulse.frequency.value = spec.lfoRate;
+      const pulseDepth = context.createGain();
+      pulseDepth.gain.value = 0.5;
+      pulse.connect(pulseDepth);
+      pulseDepth.connect(amplitude.gain);
+      const tone = context.createBiquadFilter();
+      tone.type = "bandpass";
+      tone.frequency.value = spec.frequency;
+      tone.Q.value = 1.4;
+      const level = context.createGain();
+      level.gain.value = spec.level;
+      oscillator.connect(amplitude);
+      amplitude.connect(tone);
+      tone.connect(level);
+      level.connect(cricketGain);
+      oscillator.start();
+      pulse.start();
+    }
+    this.layers.crickets = { gain: cricketGain, filter: null, target: 0 };
+
+    for (const [name, level] of [["birds", 0], ["drops", 0], ["thunder", 0]]) {
+      const bus = context.createGain();
+      bus.gain.value = level;
+      bus.connect(this.master);
+      this.buses[name] = bus;
+    }
+  }
+
+  setLayerTarget(name, value, constant) {
+    const layer = this.layers[name];
+    if (!layer) return;
+    const safeValue = Math.max(0, value);
+    layer.target = safeValue;
+    layer.gain.gain.setTargetAtTime(safeValue, this.context.currentTime, constant);
+  }
+
+  setBusTarget(name, value, constant) {
+    const bus = this.buses[name];
+    if (!bus) return;
+    bus.gain.setTargetAtTime(Math.max(0, value), this.context.currentTime, constant);
+  }
+
+  shouldBirds() {
+    const scene = this.scene;
+    if (!scene) return false;
+    const fair = scene.scene === "clear" || scene.scene === "partly" || scene.scene === "cloudy";
+    const birdSeason = scene.season === "spring" || scene.season === "summer" || scene.season === "autumn";
+    return fair && birdSeason && scene.nightFactor < 0.45 && scene.cloudCover < 88;
+  }
+
+  isRainLike() {
+    const scene = this.scene?.scene;
+    return scene === "drizzle" || scene === "rain" || scene === "storm" || scene === "sleet";
+  }
+
+  isStorm() {
+    return this.scene?.scene === "storm";
+  }
+
+  applyScene(scene, immediate) {
+    if (!this.context || !scene) return;
+    const constant = immediate ? 0.45 : 1.7;
+    const sceneName = scene.scene;
+    const night = scene.nightFactor;
+    const daytime = 1 - night;
+    const season = scene.season;
+    const intensity = scene.intensity || 0;
+    const windNorm = clamp((scene.windSpeed || 0) / 55, 0, 1.4);
+    const rainLike = this.isRainLike();
+    const storm = sceneName === "storm";
+    const snowLike = sceneName === "snow" || sceneName === "sleet";
+    const fogLike = sceneName === "fog";
+    const fair = sceneName === "clear" || sceneName === "partly" || sceneName === "cloudy";
+
+    let windLevel = 0.075 + 0.24 * windNorm + (storm ? 0.1 : 0) + (snowLike ? 0.04 : 0);
+    if (night > 0.6) windLevel *= 0.84;
+    const breezeLevel = fair ? 0.03 + 0.08 * windNorm + ((season === "spring" || season === "summer") ? 0.025 * daytime : 0) : 0.016 + 0.045 * windNorm;
+    const seasonFoliage = season === "summer" ? 0.072 : season === "autumn" ? 0.064 : season === "spring" ? 0.052 : 0.02;
+    let leavesLevel = (fair || fogLike) ? seasonFoliage * (0.45 + windNorm) * (fogLike ? 0.5 : 1) : 0.012;
+    if (windNorm > 0.6) leavesLevel += 0.035;
+    if (season === "winter" && !snowLike) leavesLevel *= 0.55;
+    let coldLevel = 0.018 + (snowLike ? 0.11 : 0) + (season === "winter" ? 0.055 * daytime : 0) + (fogLike ? 0.065 : 0) + (storm ? 0.05 : 0);
+    if (night > 0.6) coldLevel += 0.012;
+
+    const rainLevel = sceneName === "drizzle" ? 0.14 : sceneName === "rain" ? 0.15 + 0.34 * intensity : storm ? 0.44 : 0;
+    const rainHighLevel = rainLike ? (storm ? 0.09 : sceneName === "drizzle" ? 0.028 : 0.035 + 0.075 * intensity) : 0;
+    const rainLowLevel = storm ? 0.28 : (sceneName === "rain" && intensity > 0.7 ? 0.12 : 0);
+    const cricketPossible = night > 0.56 && !rainLike && !snowLike && !storm && !fogLike;
+    const cricketSeason = season === "summer" ? 1 : season === "spring" ? 0.72 : season === "autumn" ? 0.55 : 0.16;
+    const cricketLevel = cricketPossible ? 0.075 * cricketSeason * clamp(((scene.temperature ?? 15) + 2) / 16, 0.25, 1) : 0;
+
+    this.setLayerTarget("wind", windLevel, constant);
+    this.setLayerTarget("breeze", breezeLevel, constant);
+    this.setLayerTarget("rain", rainLevel, constant);
+    this.setLayerTarget("rainHigh", rainHighLevel, constant);
+    this.setLayerTarget("rainLow", rainLowLevel, constant);
+    this.setLayerTarget("leaves", leavesLevel, constant);
+    this.setLayerTarget("cold", coldLevel, constant);
+    this.setLayerTarget("crickets", cricketLevel, constant);
+
+    const windLayer = this.layers.wind;
+    if (windLayer?.filter) {
+      windLayer.filter.frequency.setTargetAtTime(250 + windNorm * 360 + (storm ? 160 : 0), this.context.currentTime, constant);
+    }
+
+    this.setBusTarget("birds", this.shouldBirds() ? 0.82 : 0, constant);
+    const dropsBusLevel = rainLike && !document.hidden ? (sceneName === "drizzle" ? 0.34 : sceneName === "sleet" ? 0.3 : 0.55 + 0.35 * intensity) : 0;
+    this.setBusTarget("drops", dropsBusLevel, constant);
+    this.setBusTarget("thunder", storm ? 1 : 0, constant);
+  }
+
+  startSchedulers() {
+    this.stopSchedulers();
+    if (!this.enabled || document.hidden || !this.context) return;
+    this.later(() => this.scheduleBirds(), 1500 + Math.random() * 2200);
+    this.later(() => this.scheduleDrops(), 180);
+    this.later(() => this.scheduleThunder(), 1800 + Math.random() * 3200);
+  }
+
+  stopSchedulers() {
+    this.clearTimers();
+  }
+
+  clearTimers() {
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
+  }
+
+  later(callback, delay) {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      if (!this.enabled || document.hidden) return;
+      callback();
+    }, delay);
+    this.timers.add(id);
+    return id;
+  }
+
+  scheduleBirds() {
+    if (!this.enabled) return;
+    if (this.shouldBirds()) {
+      this.chirp();
+      this.later(() => this.scheduleBirds(), 1700 + Math.random() * 3600);
+    } else {
+      this.later(() => this.scheduleBirds(), 2400);
+    }
+  }
+
+  scheduleDrops() {
+    if (!this.enabled) return;
+    if (this.isRainLike()) {
+      this.drop();
+      const scene = this.scene;
+      const intensity = scene?.intensity || 0.3;
+      let delay;
+      if (scene?.scene === "sleet") delay = 380 + Math.random() * 380;
+      else if (scene?.scene === "drizzle") delay = 190 + Math.random() * 230;
+      else delay = Math.max(58, 255 - 190 * intensity) + Math.random() * 90;
+      this.later(() => this.scheduleDrops(), delay);
+    } else {
+      this.later(() => this.scheduleDrops(), 850);
+    }
+  }
+
+  scheduleThunder() {
+    if (!this.enabled) return;
+    if (this.isStorm()) {
+      this.later(() => {
+        if (this.isStorm()) this.thunder();
+        const next = 6500 + Math.random() * 7500;
+        this.later(() => this.scheduleThunder(), next);
+      }, 2200 + Math.random() * 3800);
+    } else {
+      this.later(() => this.scheduleThunder(), 2400);
+    }
+  }
+
+  connectPanned(source, destination, panValue) {
+    const context = this.context;
+    if (typeof context.createStereoPanner === "function") {
+      const panner = context.createStereoPanner();
+      panner.pan.value = panValue;
+      source.connect(panner);
+      panner.connect(destination);
+      return panner;
+    }
+    source.connect(destination);
+    return null;
+  }
+
+  chirp() {
+    const context = this.context;
+    if (!context || !this.buses.birds) return;
+    const now = context.currentTime;
+    const base = 2050 + Math.random() * 1700;
+    const syllables = 1 + Math.floor(Math.random() * 3);
+    const pan = Math.random() * 1.2 - 0.6;
+    const birdBus = this.buses.birds;
+    for (let index = 0; index < syllables; index += 1) {
+      const start = now + index * (0.1 + Math.random() * 0.035);
+      const oscillator = context.createOscillator();
+      oscillator.type = "sine";
+      const gain = context.createGain();
+      const peak = 0.075 + Math.random() * 0.045;
+      const frequency = base * (0.92 + Math.random() * 0.18);
+      oscillator.frequency.setValueAtTime(frequency, start);
+      oscillator.frequency.exponentialRampToValueAtTime(frequency * (1.2 + Math.random() * 0.24), start + 0.055);
+      oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.9, start + 0.115);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+      oscillator.connect(gain);
+      const panner = this.connectPanned(gain, birdBus, pan);
+      oscillator.start(start);
+      oscillator.stop(start + 0.17);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain.disconnect();
+        if (panner) panner.disconnect();
+      };
+    }
+  }
+
+  drop() {
+    const context = this.context;
+    if (!context || !this.buses.drops) return;
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    oscillator.type = "sine";
+    const gain = context.createGain();
+    const frequency = 950 + Math.random() * 1900;
+    const duration = 0.07 + Math.random() * 0.075;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.52, now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.035 + Math.random() * 0.05, now + 0.007);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(gain);
+    const panner = this.connectPanned(gain, this.buses.drops, Math.random() * 1.5 - 0.75);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.04);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+      if (panner) panner.disconnect();
+    };
+  }
+
+  thunder() {
+    const context = this.context;
+    if (!context || !this.buses.thunder || !this.brownBuffer) return;
+    const now = context.currentTime;
+    const duration = 3.6 + Math.random() * 2.2;
+    const pan = Math.random() * 1.0 - 0.5;
+
+    const noise = this.createLoopSource(this.brownBuffer);
+    noise.loop = false;
+    const filter = context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(170 + Math.random() * 70, now);
+    filter.frequency.exponentialRampToValueAtTime(62, now + duration * 0.8);
+    filter.Q.value = 0.45;
+    const noiseGain = context.createGain();
+    const peak = 0.42 + Math.random() * 0.16;
+    noiseGain.gain.setValueAtTime(0.0001, now);
+    noiseGain.gain.linearRampToValueAtTime(peak, now + 0.18);
+    noiseGain.gain.exponentialRampToValueAtTime(peak * 0.42, now + 0.85);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    const noisePanner = this.connectPanned(noiseGain, this.buses.thunder, pan);
+    noise.start(now, Math.random() * 1.6);
+    noise.stop(now + duration + 0.1);
+    noise.onended = () => {
+      noise.disconnect();
+      filter.disconnect();
+      noiseGain.disconnect();
+      if (noisePanner) noisePanner.disconnect();
+    };
+
+    const sub = context.createOscillator();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(48 + Math.random() * 10, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + duration * 0.7);
+    const subGain = context.createGain();
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.linearRampToValueAtTime(0.22, now + 0.25);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.75);
+    sub.connect(subGain);
+    const subPanner = this.connectPanned(subGain, this.buses.thunder, pan);
+    sub.start(now);
+    sub.stop(now + duration);
+    sub.onended = () => {
+      sub.disconnect();
+      subGain.disconnect();
+      if (subPanner) subPanner.disconnect();
+    };
+  }
+}

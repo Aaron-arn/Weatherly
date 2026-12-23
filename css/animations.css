@@ -1,0 +1,301 @@
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toastOut {
+  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+
+@keyframes soundBar {
+  from { transform: scaleY(0.28); }
+  to { transform: scaleY(1); }
+}
+
+.dashboard-content .card {
+  animation: cardIn 0.6s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.toast {
+  animation: toastIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.immersive-toast {
+  animation: fadeIn 0.25s ease both;
+}
+
+@keyframes cloudDrift {
+  from { transform: translateX(-360px); }
+  to { transform: translateX(1960px); }
+}
+
+@keyframes slowSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes celestialFloat {
+  from { transform: translateY(-6px); }
+  to { transform: translateY(7px); }
+}
+
+@keyframes treeSway {
+  from { transform: rotate(var(--sway-neg, -0.5deg)); }
+  to { transform: rotate(var(--sway-amp, 1.4deg)); }
+}
+
+@keyframes bladeSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fogDrift {
+  from { transform: translateX(-110px); }
+  to { transform: translateX(110px); }
+}
+
+@keyframes starTwinkle {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+
+@keyframes shimmer {
+  from { opacity: 0.3; transform: translateX(-26px); }
+  to { opacity: 0.82; transform: translateX(26px); }
+}
+
+@keyframes shootingStar {
+  0%, 86% { opacity: 0; transform: translate(0, 0); }
+  88% { opacity: 0.9; }
+  92% { opacity: 0; transform: translate(190px, 95px); }
+  100% { opacity: 0; transform: translate(190px, 95px); }
+}
+
+@keyframes smokeRise {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+  16% { opacity: 0.5; }
+  100% { opacity: 0; transform: translate(30px, -104px) scale(2); }
+}
+
+@keyframes butterflyFlight {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(70px, -34px); }
+  50% { transform: translate(138px, 8px); }
+  75% { transform: translate(76px, -26px); }
+  100% { transform: translate(-18px, 16px); }
+}
+
+@keyframes wingFlap {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.45); }
+}
+
+@keyframes flockFly {
+  from { transform: translate(-120px, 20px); }
+  to { transform: translate(1720px, -40px); }
+}
+
+.bird-flock {
+  animation: flockFly var(--dur, 56s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+@keyframes loaderPulse {
+  0%, 100% { opacity: 0.6; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes scanLine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(400%); }
+}
+
+.cloud-drift {
+  animation: cloudDrift var(--dur, 120s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.cloud-layer {
+  transition: opacity 1.4s ease;
+}
+
+.cloud-use-light {
+  fill: var(--cloud-1);
+}
+
+.cloud-use-mid {
+  fill: var(--cloud-2);
+}
+
+.cloud-use-dark {
+  fill: var(--cloud-3);
+}
+
+.cloud-use-storm {
+  fill: var(--cloud-4);
+}
+
+.sun-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slowSpin 96s linear infinite;
+}
+
+.moon-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slowSpin 140s linear infinite reverse;
+}
+
+.celestial-body {
+  animation: celestialFloat 7s ease-in-out infinite alternate;
+}
+
+.star {
+  animation: starTwinkle var(--tw, 4s) ease-in-out infinite alternate;
+  animation-delay: var(--td, 0s);
+}
+
+.shooting-star {
+  animation: shootingStar 11s linear infinite;
+  animation-delay: 4s;
+  opacity: 0;
+}
+
+.tree-sway,
+.grass-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: treeSway var(--sway-duration, 6s) ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.grass-sway {
+  animation-duration: calc(var(--sway-duration, 6s) * 0.72);
+}
+
+.reed-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: treeSway calc(var(--sway-duration, 6s) * 0.6) ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+}
+
+.windmill-blades {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bladeSpin var(--windmill-duration, 10s) linear infinite;
+}
+
+.fog-band {
+  animation: fogDrift var(--dur, 60s) ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.water-shimmer {
+  animation: shimmer 6.5s ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+}
+
+.smoke-puff {
+  filter: blur(1.8px);
+  animation: smokeRise 7s ease-out infinite;
+  animation-delay: var(--sd, 0s);
+}
+
+.butterfly {
+  animation: butterflyFlight var(--dur, 19s) ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.butterfly-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wingFlap 0.24s ease-in-out infinite alternate;
+}
+
+.season-trees,
+.season-ground {
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+
+.landscape-svg[data-season="summer"] .season-spring,
+.landscape-svg[data-season="autumn"] .season-spring,
+.landscape-svg[data-season="winter"] .season-spring,
+.landscape-svg[data-season="spring"] .season-summer,
+.landscape-svg[data-season="autumn"] .season-summer,
+.landscape-svg[data-season="winter"] .season-summer,
+.landscape-svg[data-season="spring"] .season-autumn,
+.landscape-svg[data-season="summer"] .season-autumn,
+.landscape-svg[data-season="winter"] .season-autumn,
+.landscape-svg[data-season="spring"] .season-winter,
+.landscape-svg[data-season="summer"] .season-winter,
+.landscape-svg[data-season="autumn"] .season-winter {
+  opacity: 0;
+}
+
+.landscape-svg[data-season="spring"] .season-spring,
+.landscape-svg[data-season="summer"] .season-summer,
+.landscape-svg[data-season="autumn"] .season-autumn,
+.landscape-svg[data-season="winter"] .season-winter {
+  opacity: 1;
+}
+
+.landscape-svg[data-season="spring"] .season-summer,
+.landscape-svg[data-season="spring"] .season-autumn,
+.landscape-svg[data-season="spring"] .season-winter {
+  opacity: 0;
+}
+
+.cloud-hidden {
+  display: none !important;
+}
+
+.immersive.is-open .immersive-top {
+  animation: fadeIn 0.7s ease 0.22s both;
+}
+
+.immersive.is-open .immersive-hero {
+  animation: cardIn 0.85s cubic-bezier(0.2, 0.75, 0.2, 1) 0.26s both;
+}
+
+.immersive.is-open .immersive-bottom {
+  animation: cardIn 0.75s cubic-bezier(0.2, 0.75, 0.2, 1) 0.36s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .dashboard-content .card,
+  .immersive.is-open .immersive-top,
+  .immersive.is-open .immersive-hero,
+  .immersive.is-open .immersive-bottom {
+    animation: none !important;
+  }
+}
