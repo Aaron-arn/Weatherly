@@ -14,11 +14,11 @@
 
 **Paris, thème sombre**
 
-![Tableau de bord Weatherly en thème sombre avec la météo de Paris](screenshots/dashboard-dark.png)
+![Tableau de bord Weatherly en thème sombre avec la météo de Paris](screenshots/dashboard-dark.webp)
 
 **New York, thème clair**
 
-![Tableau de bord Weatherly en thème clair avec la météo de New York](screenshots/dashboard-light.png)
+![Tableau de bord Weatherly en thème clair avec la météo de New York](screenshots/dashboard-light.webp)
 
 ### Mode immersif
 
@@ -34,13 +34,13 @@ Paysages animés selon la saison, l'heure et la météo.
 
 ### Recherche de ville
 
-![Recherche de ville avec les suggestions pour Londres](screenshots/search-light.png)
+![Recherche de ville avec les suggestions pour Londres](screenshots/search-light.webp)
 
 ### Mobile
 
 | Paris, thème sombre | New York, thème clair |
 | :---: | :---: |
-| ![Weatherly sur mobile en thème sombre, Paris](screenshots/mobile-dark.png) | ![Weatherly sur mobile en thème clair, New York](screenshots/mobile-light.png) |
+| ![Weatherly sur mobile en thème sombre, Paris](screenshots/mobile-dark.webp) | ![Weatherly sur mobile en thème clair, New York](screenshots/mobile-light.webp) |
 
 ## Fonctionnalités
 
