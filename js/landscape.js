@@ -1,4 +1,5 @@
 import { buildSceneSnapshot, mixHex, tintHex } from "./weather.js";
+import { findCityScene, BIOMES } from "./cityscapes.js";
 
 const LAKE_PATH = "M1046 716 C 1110 684 1280 672 1402 690 C 1472 702 1492 734 1442 760 C 1370 794 1180 800 1092 772 C 1040 756 1018 732 1046 716 Z";
 const FAR_MOUNTAIN_PATH = "M0 470 L90 436 L170 468 L250 402 L300 432 L360 380 L420 430 L480 398 L540 448 L640 395 L720 450 L800 420 L880 462 L980 398 L1050 444 L1140 372 L1200 414 L1260 392 L1330 448 L1420 410 L1500 456 L1560 438 L1600 462 L1600 610 L0 610 Z";
@@ -298,6 +299,65 @@ function createSvgMarkup() {
 `;
 }
 
+function createCityDefs() {
+  return `
+  <defs>
+    <linearGradient id="l-sky-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky-top)"/><stop offset=".55" style="stop-color:var(--sky-mid)"/><stop offset="1" style="stop-color:var(--sky-bottom)"/></linearGradient>
+    <radialGradient id="l-horizon-grad" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--horizon-glow)" stop-opacity=".85"/><stop offset=".55" style="stop-color:var(--horizon-glow)" stop-opacity=".28"/><stop offset="1" style="stop-color:var(--horizon-glow)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="l-sun-glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="350"><stop offset="0" style="stop-color:var(--glow-color)" stop-opacity=".82"/><stop offset=".32" style="stop-color:var(--glow-color)" stop-opacity=".34"/><stop offset="1" style="stop-color:var(--glow-color)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="l-moon-glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="250"><stop offset="0" style="stop-color:var(--glow-color)" stop-opacity=".5"/><stop offset=".4" style="stop-color:var(--glow-color)" stop-opacity=".16"/><stop offset="1" style="stop-color:var(--glow-color)" stop-opacity="0"/></radialGradient>
+    <linearGradient id="l-sun-shade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".28"/><stop offset=".55" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity=".12"/></linearGradient>
+    <linearGradient id="l-haze-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--haze-color)" stop-opacity="0"/><stop offset=".55" style="stop-color:var(--haze-color)" stop-opacity=".72"/><stop offset="1" style="stop-color:var(--haze-color)" stop-opacity="0"/></linearGradient>
+    <linearGradient id="l-fog-grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--fog-color)" stop-opacity="0"/><stop offset=".25" style="stop-color:var(--fog-color)" stop-opacity=".72"/><stop offset=".6" style="stop-color:var(--fog-color)" stop-opacity=".9"/><stop offset="1" style="stop-color:var(--fog-color)" stop-opacity="0"/></linearGradient>
+    <radialGradient id="l-warm-glow" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--window-glow)" stop-opacity=".85"/><stop offset=".45" style="stop-color:var(--window-glow)" stop-opacity=".32"/><stop offset="1" style="stop-color:var(--window-glow)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="l-glow-reflection" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--glow-color)" stop-opacity=".8"/><stop offset=".5" style="stop-color:var(--glow-color)" stop-opacity=".3"/><stop offset="1" style="stop-color:var(--glow-color)" stop-opacity="0"/></radialGradient>
+    <linearGradient id="l-accum-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--snow)"/><stop offset="1" style="stop-color:var(--snow-shade)"/></linearGradient>
+    <radialGradient id="l-vignette" cx=".5" cy=".5" r=".72"><stop offset=".56" stop-color="#030812" stop-opacity="0"/><stop offset="1" stop-color="#030812" stop-opacity=".42"/></radialGradient>
+    <mask id="l-moon-mask" maskUnits="userSpaceOnUse" x="-60" y="-60" width="120" height="120"><circle cx="0" cy="0" r="42" fill="#ffffff"/><circle id="l-moon-shadow" cx="0" cy="0" r="42" fill="#000000"/></mask>
+    <symbol id="cloud-a" viewBox="0 0 220 96" overflow="visible"><path d="${CLOUD_A}"/><path d="M32 68 C50 79 78 81 100 80 C136 80 166 78 188 68 C185 79 176 86 164 86 H54 C42 86 35 80 32 68 Z" fill="#081120" opacity=".14"/><path d="M48 40 C56 25 72 17 88 21 C80 27 72 35 70 47 C62 43 55 41 48 40 Z" fill="#ffffff" opacity=".22"/></symbol>
+    <symbol id="cloud-b" viewBox="0 0 220 96" overflow="visible"><path d="${CLOUD_B}"/><path d="M16 58 C32 67 54 69 74 68 C108 68 142 66 168 58 C164 66 154 72 140 72 H28 C20 72 16 66 16 58 Z" fill="#081120" opacity=".12"/><path d="M38 34 C44 22 58 14 72 17 C65 22 59 29 57 40 C51 37 45 35 38 35 Z" fill="#ffffff" opacity=".2"/></symbol>
+  </defs>`;
+}
+
+function createCitySvgMarkup(scene) {
+  const art = scene.art();
+  const snowAccum = art.includes('id="l-foreground-snow-accum"')
+    ? ""
+    : `<g id="l-foreground-snow-accum"><path d="M-40 850 C 220 824 500 844 760 864 C 1020 884 1320 852 1640 828 L1640 904 L-40 904 Z" fill="url(#l-accum-grad)"/><path d="M160 874 C 340 860 520 866 700 880" fill="none" stroke="var(--snow-shade)" stroke-width="3" stroke-linecap="round" opacity=".55"/><path d="M1180 872 C 1320 858 1470 852 1600 856" fill="none" stroke="var(--snow-shade)" stroke-width="3" stroke-linecap="round" opacity=".55"/></g>`;
+  return `
+<svg class="landscape-svg" data-mode="city" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Paysage de ${scene.label} animé selon la météo, la saison et l'heure locale" xmlns="http://www.w3.org/2000/svg">
+  ${createCityDefs()}
+  <rect width="1600" height="900" fill="url(#l-sky-grad)"/>
+  <g id="l-stars"></g>
+  <g id="l-shooting-star" class="shooting-star"><line x1="1080" y1="110" x2="1168" y2="154" stroke="var(--star-color)" stroke-width="2.2" stroke-linecap="round"/><line x1="1062" y1="101" x2="1080" y2="110" stroke="var(--star-color)" stroke-width="1.2" stroke-linecap="round" opacity=".5"/></g>
+  <ellipse id="l-horizon-glow" cx="800" cy="540" rx="960" ry="270" fill="url(#l-horizon-grad)" opacity=".65"/>
+  <g id="l-sun"><g class="celestial-body"><circle r="345" fill="url(#l-sun-glow)"/><g class="sun-rays" id="l-sun-rays"></g><circle r="72" fill="none" stroke="var(--sun-color)" stroke-opacity=".2" stroke-width="1.5"/><circle r="48" fill="var(--sun-color)"/><circle r="48" fill="url(#l-sun-shade)"/></g></g>
+  <g id="l-moon"><g class="celestial-body"><circle r="245" fill="url(#l-moon-glow)"/><g class="moon-rays" id="l-moon-rays"></g><g mask="url(#l-moon-mask)"><circle r="42" fill="var(--sun-color)"/><g fill="var(--moon-crater)" opacity=".28"><circle cx="-14" cy="-10" r="9"/><circle cx="12" cy="8" r="12"/><circle cx="-4" cy="18" r="5"/><circle cx="18" cy="-18" r="4"/></g></g><circle r="50" fill="none" stroke="var(--sun-color)" stroke-opacity=".14" stroke-width="1.5"/></g></g>
+  <g id="l-clouds">
+    <g id="clouds-far" class="cloud-layer"></g>
+    <g id="clouds-mid" class="cloud-layer"></g>
+    <g id="clouds-storm" class="cloud-layer"></g>
+    <g id="clouds-front" class="cloud-layer"></g>
+  </g>
+  <g id="l-birds" class="bird-layer"></g>
+  <rect id="l-haze-far" x="0" y="330" width="1600" height="300" fill="url(#l-haze-grad)" opacity=".3"/>
+  ${art}
+  <g id="l-ripples"></g>
+  ${snowAccum}
+  <g id="l-fog-far" class="fog-group"><rect class="fog-band" x="-300" y="440" width="1220" height="152" rx="76" fill="url(#l-fog-grad)" style="--dur:74s; --delay:-12s"/><rect class="fog-band" x="420" y="500" width="1420" height="170" rx="85" fill="url(#l-fog-grad)" style="--dur:90s; --delay:-34s"/><rect class="fog-band" x="80" y="400" width="1040" height="112" rx="56" fill="url(#l-fog-grad)" style="--dur:62s; --delay:-46s"/></g>
+  <g id="l-fog-near" class="fog-group"><rect class="fog-band" x="-320" y="660" width="1320" height="150" rx="75" fill="url(#l-fog-grad)" style="--dur:54s; --delay:-8s"/><rect class="fog-band" x="520" y="716" width="1420" height="164" rx="82" fill="url(#l-fog-grad)" style="--dur:66s; --delay:-28s"/></g>
+  <g id="l-rain" class="particle-layer"></g>
+  <g id="l-snow" class="particle-layer"></g>
+  <g id="l-petals" class="particle-layer"></g>
+  <g id="l-leaves" class="particle-layer"></g>
+  <g id="l-fireflies" class="particle-layer"></g>
+  <g id="l-wind-streaks" class="particle-layer"></g>
+  <rect id="l-flash" width="1600" height="900" fill="#dfe9ff" opacity="0"/>
+  <g id="l-bolt" opacity="0"><path d="M0 0 L-26 72 L-6 70 L-38 162 L4 84 L-14 86 L16 0 Z" fill="#e8f0ff"/></g>
+  <rect width="1600" height="900" fill="url(#l-vignette)" pointer-events="none"/>
+</svg>`;
+}
+
 export class LandscapeEngine {
   constructor(root) {
     this.root = root;
@@ -367,6 +427,9 @@ export class LandscapeEngine {
     if (typeof this.reducedMotionQuery.addEventListener === "function") {
       this.reducedMotionQuery.addEventListener("change", this.reducedMotionHandler);
     }
+    this.mode = "nature";
+    this.sceneKey = "nature";
+    this.cityScene = null;
     this.build();
   }
 
@@ -380,33 +443,38 @@ export class LandscapeEngine {
   }
 
   build() {
-    this.root.innerHTML = createSvgMarkup();
+    this.mode = this.cityScene ? "city" : "nature";
+    this.root.innerHTML = this.mode === "city" ? createCitySvgMarkup(this.cityScene) : createSvgMarkup();
     this.svg = this.root.querySelector("svg");
     this.svg.classList.add(`quality-${this.quality.name}`);
-    const ids = [
-      "l-stars", "l-shooting-star", "l-horizon-glow", "l-sun", "l-moon", "l-moon-shadow", "l-sun-rays", "l-moon-rays",
-      "clouds-far", "clouds-mid", "clouds-storm", "clouds-front", "l-birds", "l-far-trees", "l-fog-far", "l-fog-near",
-      "l-haze-far", "l-snow-far", "l-snow-mid", "l-puddles", "l-lake-reflection", "l-lake-shimmers", "l-ripples",
-      "l-cabin-static-snow", "l-windmill-snow", "l-foreground-snow-accum", "l-butterflies", "l-reeds", "l-ground-winter",
-      "l-grass-clumps", "l-ground-spring", "l-ground-summer", "l-ground-autumn", "l-trees-spring", "l-trees-summer",
-      "l-trees-autumn", "l-trees-winter", "l-rain", "l-snow", "l-petals", "l-leaves", "l-fireflies", "l-wind-streaks",
-      "l-flash", "l-bolt", "l-far-mountains", "l-mid-mountains", "l-hills-far", "l-hills-main", "l-ground-layer",
-      "l-windmill-layer", "l-trees-layer", "l-cabin-layer", "l-foreground-layer"
-    ];
+    this.refs = {};
+    this.cloudPools = [];
+    this.cachedStatic = {};
+    this.lastCloudFactor = 0;
+    const sharedIds = ["l-stars", "l-shooting-star", "l-horizon-glow", "l-sun", "l-moon", "l-moon-shadow", "l-sun-rays", "l-moon-rays", "clouds-far", "clouds-mid", "clouds-storm", "clouds-front", "l-birds", "l-fog-far", "l-fog-near", "l-haze-far", "l-puddles", "l-ripples", "l-lake-reflection", "l-lake-shimmers", "l-rain", "l-snow", "l-petals", "l-leaves", "l-fireflies", "l-wind-streaks", "l-flash", "l-bolt"];
+    const ids = this.mode === "city"
+      ? [...sharedIds, "l-city-back", "l-city-far", "l-city-mid", "l-city-near", "l-city-front", "l-city-snow", "l-city-snow-far", "l-foreground-snow-accum"]
+      : [...sharedIds, "l-far-trees", "l-snow-far", "l-snow-mid", "l-cabin-static-snow", "l-windmill-snow", "l-foreground-snow-accum", "l-butterflies", "l-reeds", "l-ground-winter", "l-grass-clumps", "l-ground-spring", "l-ground-summer", "l-ground-autumn", "l-trees-spring", "l-trees-summer", "l-trees-autumn", "l-trees-winter", "l-far-mountains", "l-mid-mountains", "l-hills-far", "l-hills-main", "l-ground-layer", "l-windmill-layer", "l-trees-layer", "l-cabin-layer", "l-foreground-layer"];
     for (const id of ids) {
       const node = this.svg.querySelector(`#${id}`);
       const key = id.replace(/^l-/, "").replace(/-([a-z])/g, (match, letter) => letter.toUpperCase());
       this.refs[key] = node;
     }
+    this.refs.foregroundSnowAccums = Array.from(this.svg.querySelectorAll("#l-foreground-snow-accum"));
     this.buildCelestialRays();
     this.buildStars();
     this.buildClouds();
     this.buildBirds();
+    this.setupParticles();
+    if (this.mode === "city") this.buildCityLayers();
+    else this.buildNatureLayers();
+  }
+
+  buildNatureLayers() {
     this.buildFarTrees();
     this.buildSeasonLayers();
     this.buildGroundLayers();
     this.refs.butterflies.innerHTML = buildButterflies();
-    this.setupParticles();
     this.planes = [
       [this.refs.farMountains, 7], [this.refs.midMountains, 13], [this.refs.hillsFar, 9], [this.refs.hillsMain, 16],
       [this.refs.groundLayer, 18], [this.refs.windmillLayer, 21], [this.refs.treesLayer, 24], [this.refs.cabinLayer, 26],
@@ -417,11 +485,34 @@ export class LandscapeEngine {
     this.refs.puddles.style.opacity = "0";
     this.refs.fogFar.style.opacity = "0";
     this.refs.fogNear.style.opacity = "0";
-    this.refs.foregroundSnowAccum.style.opacity = "0";
+    for (const element of this.refs.foregroundSnowAccums || []) element.style.opacity = "0";
     this.refs.cabinStaticSnow.style.opacity = "0";
     this.refs.windmillSnow.style.opacity = "0";
     this.refs.snowFar.style.opacity = "0";
     this.refs.snowMid.style.opacity = "0";
+    this.resetParallax();
+  }
+
+  buildCityLayers() {
+    const entries = [[this.refs.cityBack, 5], [this.refs.cityFar, 9], [this.refs.cityMid, 13], [this.refs.cityNear, 19], [this.refs.cityFront, 27]];
+    this.planes = entries.filter(([node]) => Boolean(node));
+    if (this.refs.ripples && this.refs.cityFront) this.refs.cityFront.appendChild(this.refs.ripples);
+    if (this.refs.birds) this.refs.birds.style.opacity = "0";
+    if (this.refs.puddles) this.refs.puddles.style.opacity = "0";
+    if (this.refs.fogFar) this.refs.fogFar.style.opacity = "0";
+    if (this.refs.fogNear) this.refs.fogNear.style.opacity = "0";
+    for (const element of this.refs.foregroundSnowAccums || []) element.style.opacity = "0";
+    if (this.refs.citySnow) this.refs.citySnow.style.opacity = "0";
+    if (this.refs.citySnowFar) this.refs.citySnowFar.style.opacity = "0";
+    this.resetParallax();
+  }
+
+  resetParallax() {
+    this.parallax.x = 0;
+    this.parallax.y = 0;
+    this.parallax.targetX = 0;
+    this.parallax.targetY = 0;
+    this.applyParallax();
   }
 
   buildCelestialRays() {
@@ -742,21 +833,26 @@ export class LandscapeEngine {
     this.setActiveCount(this.rainDrops, this.rainMax * rainFactor, (drop) => this.respawnRain(drop, true));
     const snowFactor = scene === "snow" ? 0.42 + 0.58 * this.intensity : scene === "sleet" ? 0.36 : 0;
     this.setActiveCount(this.snowFlakes, this.snowMax * snowFactor, (flake) => this.respawnSnow(flake, true));
+    const city = this.mode === "city";
     const driftAllowed = fairDry && this.windSpeed < 58;
-    const petalCount = snapshot.season === "spring" && driftAllowed ? this.petalMax * clamp(0.38 + this.windSpeed / 46 + (this.windSpeed > 22 ? 0.3 : 0), 0.35, 1) : 0;
+    const allowPetals = !city || Boolean(this.cityScene.petals);
+    const allowLeaves = !city || this.cityScene.leaves !== false;
+    const petalCount = allowPetals && snapshot.season === "spring" && driftAllowed ? this.petalMax * clamp(0.38 + this.windSpeed / 46 + (this.windSpeed > 22 ? 0.3 : 0), 0.35, 1) : 0;
     this.setActiveCount(this.petals, petalCount, (petal) => this.respawnPetal(petal, true));
-    const leafCount = snapshot.season === "autumn" && driftAllowed ? this.leafMax * clamp(0.55 + this.windSpeed / 50, 0.5, 1) : 0;
+    const leafCount = allowLeaves && snapshot.season === "autumn" && driftAllowed ? this.leafMax * clamp(0.55 + this.windSpeed / 50, 0.5, 1) : 0;
     this.setActiveCount(this.leaves, leafCount, (leaf) => this.respawnLeaf(leaf, true));
     const fireflySeason = snapshot.season === "summer" || snapshot.season === "spring" || snapshot.season === "autumn";
-    const fireflyCount = fireflySeason && this.nightFactor > 0.62 && fairDry && this.windSpeed < 34 ? this.fireflyMax * (snapshot.season === "summer" ? 1 : snapshot.season === "spring" ? 0.75 : 0.45) : 0;
+    const fireflyCount = !city && fireflySeason && this.nightFactor > 0.62 && fairDry && this.windSpeed < 34 ? this.fireflyMax * (snapshot.season === "summer" ? 1 : snapshot.season === "spring" ? 0.75 : 0.45) : 0;
     this.setActiveCount(this.fireflies, fireflyCount, (firefly) => this.respawnFirefly(firefly));
     const streakCount = this.streakMax * clamp((this.windSpeed - 20) / 32, 0, 1) * (scene === "storm" ? 1 : 0.85);
     this.setActiveCount(this.streaks, streakCount, (streak) => this.respawnStreak(streak));
-    const butterflies = fairDry && this.nightFactor < 0.45 && (snapshot.season === "spring" || snapshot.season === "summer") && this.windSpeed < 38 && snapshot.temperature > 7;
-    const butterflyFlag = String(butterflies);
-    if (this.refs.butterflies.dataset.visible !== butterflyFlag) {
-      this.refs.butterflies.dataset.visible = butterflyFlag;
-      this.refs.butterflies.style.display = butterflies ? "" : "none";
+    const butterflies = !city && fairDry && this.nightFactor < 0.45 && (snapshot.season === "spring" || snapshot.season === "summer") && this.windSpeed < 38 && snapshot.temperature > 7;
+    if (this.refs.butterflies) {
+      const butterflyFlag = String(butterflies);
+      if (this.refs.butterflies.dataset.visible !== butterflyFlag) {
+        this.refs.butterflies.dataset.visible = butterflyFlag;
+        this.refs.butterflies.style.display = butterflies ? "" : "none";
+      }
     }
     const birds = fairDry && this.nightFactor < 0.5 && (scene === "clear" || scene === "partly" || (scene === "cloudy" && snapshot.cloudCover < 82));
     this.birdTargetOpacity = birds ? 0.82 : 0;
@@ -766,10 +862,10 @@ export class LandscapeEngine {
     this.weather = weather;
     this.city = city;
     const newCityId = `${Number(city.latitude).toFixed(3)},${Number(city.longitude).toFixed(3)}`;
-    const reset = this.cityId !== newCityId || !this.palette;
+    const sceneChanged = this.setScene(findCityScene(city));
+    const reset = sceneChanged || this.cityId !== newCityId || !this.palette;
     this.cityId = newCityId;
-    const snapshot = buildSceneSnapshot(weather, new Date());
-    this.snapshot = snapshot;
+    const snapshot = this.refreshSnapshot();
     this.snapshotClock = 0;
     if (reset || !this.active) {
       this.palette = { ...snapshot.palette };
@@ -782,15 +878,48 @@ export class LandscapeEngine {
       this.nightFactor = snapshot.nightFactor;
       this.fogAmount = this.fogTarget(snapshot);
       this.wetness = this.isRainLike(snapshot) ? 0.6 : 0;
-      if (reset) this.snowAccum = snapshot.season === "winter" ? 0.34 : 0;
+      if (reset) this.snowAccum = snapshot.season === "winter" && (this.mode !== "city" || this.cityScene.snowSeason) ? 0.34 : 0;
     }
     this.svg.dataset.season = snapshot.season;
     this.configureClouds(snapshot);
     this.applyColors();
     this.applyWindDynamics(snapshot);
     this.applySkyGeometry(snapshot);
+    this.applyAtmosphere();
     this.syncParticles(snapshot);
     this.updateSnowLayer();
+  }
+
+  setScene(scene) {
+    const key = scene ? scene.id : "nature";
+    if (key === this.sceneKey) {
+      this.cityScene = scene;
+      return false;
+    }
+    this.sceneKey = key;
+    this.cityScene = scene;
+    this.snapshot = null;
+    this.build();
+    return true;
+  }
+
+  refreshSnapshot() {
+    const snapshot = buildSceneSnapshot(this.weather, new Date());
+    this.applyBiome(snapshot);
+    this.snapshot = snapshot;
+    return snapshot;
+  }
+
+  applyBiome(snapshot) {
+    if (this.mode !== "city" || !this.cityScene) return;
+    const biome = BIOMES[this.cityScene.biome];
+    if (!biome) return;
+    const source = biome.base || biome[snapshot.season];
+    if (!source) return;
+    const lighting = snapshot.lighting;
+    const merged = { ...snapshot.terrain };
+    for (const key of Object.keys(source)) merged[key] = tintHex(source[key], lighting.tint, lighting.mix, lighting.dim, lighting.desat);
+    snapshot.terrain = merged;
   }
 
   start() {
@@ -849,7 +978,7 @@ export class LandscapeEngine {
     if (!this.weather) return;
     this.snapshotClock += delta;
     if (!this.snapshot || this.snapshotClock >= 1) {
-      this.snapshot = buildSceneSnapshot(this.weather, new Date());
+      this.refreshSnapshot();
       this.snapshotClock = 0;
     }
     const snapshot = this.snapshot;
@@ -1009,6 +1138,17 @@ export class LandscapeEngine {
     const warm = clamp(0.2 + this.nightFactor * 0.9, 0, 1);
     set("--window-glow", mixHex("#a3c7e6", "#ffd27a", warm));
     set("--cabin-halo-opacity", (0.07 + this.nightFactor * 0.82).toFixed(2));
+    const lights = clamp((this.nightFactor - 0.14) * 1.7, 0, 1);
+    set("--lights-on", lights.toFixed(3));
+    set("--win-glass", mixHex(tintHex("#86a4c2", l.tint, l.mix * 0.7, l.dim, l.desat), p.top, 0.2));
+    if (this.mode === "city" && this.cityScene) {
+      const basePalette = this.cityScene.palette;
+      for (const key of Object.keys(basePalette)) {
+        let color = tintHex(basePalette[key], l.tint, l.mix, l.dim, l.desat);
+        if (key.startsWith("far")) color = mixHex(color, p.haze, 0.2 + this.fogAmount * 0.25);
+        set(`--c-${key}`, color);
+      }
+    }
   }
 
   applySkyGeometry(snapshot) {
@@ -1049,10 +1189,13 @@ export class LandscapeEngine {
 
     const celestialX = sunOpacity >= moonOpacity ? sunX : moonX;
     const celestialOpacity = Math.max(sunOpacity, moonOpacity);
-    const lakeX = clamp(celestialX, 1110, 1420);
-    this.refs.lakeReflection.setAttribute("transform", `translate(${lakeX.toFixed(1)} 0)`);
-    this.refs.lakeReflection.style.opacity = (celestialOpacity * 0.62 + 0.03).toFixed(3);
-    this.refs.lakeShimmers.style.opacity = clamp(0.42 + (1 - cloud) * 0.5, 0.25, 0.95).toFixed(2);
+    if (this.refs.lakeReflection) {
+      const range = this.mode === "city" ? (this.cityScene.reflectionX || [760, 1080]) : [1110, 1420];
+      const lakeX = clamp(celestialX, range[0], range[1]);
+      this.refs.lakeReflection.setAttribute("transform", `translate(${lakeX.toFixed(1)} 0)`);
+      this.refs.lakeReflection.style.opacity = (celestialOpacity * 0.62 + 0.03).toFixed(3);
+    }
+    if (this.refs.lakeShimmers) this.refs.lakeShimmers.style.opacity = clamp(0.42 + (1 - cloud) * 0.5, 0.25, 0.95).toFixed(2);
 
     const moonDays = Date.now() / 86400000;
     const phase = ((((moonDays - 10957.26) / 29.530588853) % 1) + 1) % 1;
@@ -1062,11 +1205,11 @@ export class LandscapeEngine {
   }
 
   applyAtmosphere() {
-    this.refs.fogFar.style.opacity = (this.fogAmount * 0.86).toFixed(3);
-    this.refs.fogNear.style.opacity = (this.fogAmount * 0.5).toFixed(3);
-    this.refs.hazeFar.style.opacity = (0.22 + this.fogAmount * 0.55).toFixed(3);
-    this.refs.puddles.style.opacity = (this.wetness * 0.72).toFixed(2);
-    this.refs.birds.style.opacity = (this.birdTargetOpacity ?? 0).toFixed(2);
+    if (this.refs.fogFar) this.refs.fogFar.style.opacity = (this.fogAmount * 0.86).toFixed(3);
+    if (this.refs.fogNear) this.refs.fogNear.style.opacity = (this.fogAmount * 0.5).toFixed(3);
+    if (this.refs.hazeFar) this.refs.hazeFar.style.opacity = (0.22 + this.fogAmount * 0.55).toFixed(3);
+    if (this.refs.puddles) this.refs.puddles.style.opacity = (this.wetness * 0.72).toFixed(2);
+    if (this.refs.birds) this.refs.birds.style.opacity = (this.birdTargetOpacity ?? 0).toFixed(2);
   }
 
   setDropVector(drop) {
@@ -1111,21 +1254,38 @@ export class LandscapeEngine {
     const season = this.snapshot.season;
     const scene = this.snapshot.scene;
     const snowing = scene === "snow" || scene === "sleet";
-    const staticBase = season === "winter" ? 0.94 : season === "spring" ? 0.12 : season === "autumn" ? 0.06 : 0;
-    const cabinSnow = clamp(staticBase + (snowing ? 0.3 : 0) + this.fogAmount * 0.04, 0, 1);
-    const mountainSnow = clamp((season === "winter" ? 0.92 : season === "spring" ? 0.3 : season === "autumn" ? 0.14 : 0.04) + (snowing ? 0.45 : 0) + this.snowAccum * 0.08, 0, 0.97);
     const apply = (key, element, value) => {
+      if (!element) return;
       const rounded = value.toFixed(2);
       if (this.cachedStatic[key] !== rounded) {
         this.cachedStatic[key] = rounded;
         element.style.opacity = rounded;
       }
     };
+    const applyAll = (key, elements, value) => {
+      if (!elements || !elements.length) return;
+      const rounded = value.toFixed(2);
+      if (this.cachedStatic[key] === rounded) return;
+      this.cachedStatic[key] = rounded;
+      for (const element of elements) element.style.opacity = rounded;
+    };
+    if (this.mode === "city") {
+      const snowy = Boolean(this.cityScene.snowSeason) && season === "winter";
+      const roofSnow = clamp((snowy ? 0.92 : 0) + (snowing ? 0.3 : 0) + this.snowAccum * 0.08, 0, 1);
+      const peakSnow = clamp((this.cityScene.snowyPeaks ? 0.8 : 0) + (snowing ? 0.2 : 0) + (snowy ? 0.1 : 0), 0, 0.97);
+      apply("citySnow", this.refs.citySnow, roofSnow);
+      apply("citySnowFar", this.refs.citySnowFar, peakSnow);
+      applyAll("foregroundSnow", this.refs.foregroundSnowAccums, snowy || snowing ? clamp((snowy ? 0.5 : 0) + this.snowAccum * 0.5, 0, 1) : 0);
+      return;
+    }
+    const staticBase = season === "winter" ? 0.94 : season === "spring" ? 0.12 : season === "autumn" ? 0.06 : 0;
+    const cabinSnow = clamp(staticBase + (snowing ? 0.3 : 0) + this.fogAmount * 0.04, 0, 1);
+    const mountainSnow = clamp((season === "winter" ? 0.92 : season === "spring" ? 0.3 : season === "autumn" ? 0.14 : 0.04) + (snowing ? 0.45 : 0) + this.snowAccum * 0.08, 0, 0.97);
     apply("cabinSnow", this.refs.cabinStaticSnow, cabinSnow);
     apply("millSnow", this.refs.windmillSnow, cabinSnow);
     apply("snowFar", this.refs.snowFar, mountainSnow);
     apply("snowMid", this.refs.snowMid, Math.min(0.98, mountainSnow + 0.06));
-    apply("foregroundSnow", this.refs.foregroundSnowAccum, this.snowAccum);
+    applyAll("foregroundSnow", this.refs.foregroundSnowAccums, this.snowAccum);
   }
 
   updateParallax(delta) {
@@ -1214,18 +1374,29 @@ export class LandscapeEngine {
       }
     }
     if (!ripple) return;
-    const lake = Math.random() < 0.7;
-    ripple.lake = lake;
-    if (lake) {
-      ripple.x = 1132 + Math.random() * 268;
-      ripple.y = 714 + Math.random() * 54;
-      ripple.maxR = 20 + Math.random() * 24;
+    if (this.mode === "city") {
+      const zones = this.cityScene.ripples || [];
+      if (!zones.length) return;
+      const zone = zones[Math.floor(Math.random() * zones.length)];
+      ripple.x = zone.x + (Math.random() * 2 - 1) * zone.rx;
+      ripple.y = zone.y + (Math.random() * 2 - 1) * zone.ry;
+      ripple.maxR = (zone.maxR || 26) * (0.55 + Math.random() * 0.6);
+      ripple.flat = zone.flat ?? 0.34;
     } else {
-      const puddles = [[356, 846, 42], [638, 862, 50], [924, 836, 32], [474, 790, 26]];
-      const puddle = puddles[Math.floor(Math.random() * puddles.length)];
-      ripple.x = puddle[0] + (Math.random() * 2 - 1) * puddle[2] * 0.7;
-      ripple.y = puddle[1] + (Math.random() * 2 - 1) * 4;
-      ripple.maxR = 9 + Math.random() * 11;
+      const lake = Math.random() < 0.7;
+      ripple.lake = lake;
+      ripple.flat = lake ? 0.34 : 0.4;
+      if (lake) {
+        ripple.x = 1132 + Math.random() * 268;
+        ripple.y = 714 + Math.random() * 54;
+        ripple.maxR = 20 + Math.random() * 24;
+      } else {
+        const puddleSpots = [[356, 846, 42], [638, 862, 50], [924, 836, 32], [474, 790, 26]];
+        const puddle = puddleSpots[Math.floor(Math.random() * puddleSpots.length)];
+        ripple.x = puddle[0] + (Math.random() * 2 - 1) * puddle[2] * 0.7;
+        ripple.y = puddle[1] + (Math.random() * 2 - 1) * 4;
+        ripple.maxR = 9 + Math.random() * 11;
+      }
     }
     ripple.age = 0;
     ripple.duration = 0.85 + Math.random() * 0.6;
@@ -1268,7 +1439,7 @@ export class LandscapeEngine {
       const eased = 1 - Math.pow(1 - progress, 2.2);
       const radius = 3 + eased * ripple.maxR;
       ripple.el.setAttribute("rx", radius.toFixed(1));
-      ripple.el.setAttribute("ry", (radius * (ripple.lake ? 0.34 : 0.4)).toFixed(1));
+      ripple.el.setAttribute("ry", (radius * (ripple.flat ?? 0.36)).toFixed(1));
       ripple.el.setAttribute("opacity", ((1 - progress) * 0.62).toFixed(2));
     }
   }

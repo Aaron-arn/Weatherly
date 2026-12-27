@@ -282,6 +282,62 @@
   animation: cardIn 0.75s cubic-bezier(0.2, 0.75, 0.2, 1) 0.36s both;
 }
 
+.win-glass {
+  fill: var(--win-glass);
+  opacity: 0.55;
+}
+
+.win-lit {
+  fill: var(--window-glow);
+  opacity: var(--lights-on, 0);
+}
+
+.lamp {
+  fill: var(--window-glow);
+  opacity: calc(0.14 + var(--lights-on, 0) * 0.86);
+}
+
+.lamp-glow {
+  fill: url(#l-warm-glow);
+  opacity: calc(var(--lights-on, 0) * 0.8);
+}
+
+.lights-layer {
+  opacity: var(--lights-on, 0);
+}
+
+.neon {
+  opacity: calc(0.32 + var(--lights-on, 0) * 0.68);
+}
+
+.night-gold {
+  opacity: calc(var(--lights-on, 0) * 0.5);
+}
+
+.night-gold path,
+.night-gold rect,
+.night-gold circle,
+.night-gold ellipse,
+.night-gold polygon {
+  fill: var(--window-glow);
+}
+
+.night-soft {
+  fill: #fff4d6;
+  opacity: calc(var(--lights-on, 0) * 0.32);
+}
+
+@keyframes cityBob {
+  from { transform: translateY(-2px) rotate(-0.6deg); }
+  to { transform: translateY(3px) rotate(0.8deg); }
+}
+
+.city-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: cityBob var(--bob-dur, 4.8s) ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

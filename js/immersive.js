@@ -99,6 +99,7 @@ export class ImmersiveController {
       const volume = Number(this.refs.volumeSlider.value) / 100;
       this.applyVolume(volume, true);
     });
+    this.root.addEventListener("pointerdown", () => this.audio.resumeIfNeeded());
   }
 
   setUnits(units) {
@@ -135,7 +136,7 @@ export class ImmersiveController {
       return;
     }
     try {
-      if (!this.audioScene) this.updateAudioScene();
+      this.updateAudioScene();
       await this.audio.enable(this.audioScene);
       this.setSoundState(true);
     } catch (error) {
@@ -156,8 +157,13 @@ export class ImmersiveController {
 
   updateAudioScene() {
     if (!this.weather) return;
-    this.audioScene = buildSceneSnapshot(this.weather, new Date());
-    this.audio.setScene(this.audioScene);
+    const snapshot = buildSceneSnapshot(this.weather, new Date());
+    const scene = this.landscape.cityScene;
+    if (scene) {
+      snapshot.city = { water: Boolean(scene.reflectionX) };
+    }
+    this.audioScene = snapshot;
+    this.audio.setScene(snapshot);
   }
 
   open(weather, city, originElement) {

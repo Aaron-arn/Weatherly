@@ -24,7 +24,12 @@ export class Soundscape {
   }
 
   currentMasterLevel() {
-    return this.volume * 0.82;
+    return Math.min(1.05, this.volume * 1.25);
+  }
+
+  resumeIfNeeded() {
+    if (!this.enabled || !this.context || document.hidden) return;
+    if (this.context.state !== "running") this.context.resume().catch(() => {});
   }
 
   setVolume(value) {
@@ -47,11 +52,27 @@ export class Soundscape {
       clearTimeout(this.fadeTimer);
       this.fadeTimer = null;
     }
-    await this.context.resume();
     this.enabled = true;
     this.applyScene(this.scene, true);
     this.fadeMaster(this.currentMasterLevel(), 0.7);
     this.startSchedulers();
+    if (this.context.state !== "running") {
+      try {
+        await this.context.resume();
+      } catch (error) {}
+    }
+    if (this.context.state !== "running") {
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      try {
+        await this.context.resume();
+      } catch (error) {}
+    }
+    if (this.context.state !== "running") {
+      this.enabled = false;
+      this.clearTimers();
+      this.fadeMaster(0, 0.2);
+      throw new Error("Le navigateur a bloqué le son. Touchez l'écran puis réessayez.");
+    }
   }
 
   disable() {
@@ -99,13 +120,20 @@ export class Soundscape {
     this.master = context.createGain();
     this.master.gain.value = 0;
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -16;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 3;
-    compressor.attack.value = 0.02;
-    compressor.release.value = 0.35;
+    compressor.threshold.value = -11;
+    compressor.knee.value = 16;
+    compressor.ratio.value = 3.2;
+    compressor.attack.value = 0.012;
+    compressor.release.value = 0.3;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -4;
+    limiter.knee.value = 2;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
     this.master.connect(compressor);
-    compressor.connect(context.destination);
+    compressor.connect(limiter);
+    limiter.connect(context.destination);
     this.whiteBuffer = this.createNoiseBuffer("white");
     this.brownBuffer = this.createNoiseBuffer("brown");
     this.buildLayers();
@@ -175,8 +203,50 @@ export class Soundscape {
       filter.Q.value = 0.55;
       source.connect(filter);
       filter.connect(output);
-      this.addModulation(output.gain, 0.07, 0.11);
+      this.addModulation(output.gain, 0.07, 0.13);
       return filter;
+    });
+
+    this.addNoiseLayer("traffic", this.brownBuffer, (source, output) => {
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 230;
+      filter.Q.value = 0.5;
+      source.connect(filter);
+      filter.connect(output);
+      this.addModulation(output.gain, 0.06, 0.22);
+      return filter;
+    });
+
+    this.addNoiseLayer("murmur", this.whiteBuffer, (source, output) => {
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 620;
+      band.Q.value = 0.4;
+      const low = context.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.value = 1700;
+      source.connect(band);
+      band.connect(low);
+      low.connect(output);
+      this.addModulation(output.gain, 0.13, 0.24);
+      return band;
+    });
+
+    this.addNoiseLayer("waves", this.whiteBuffer, (source, output) => {
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 430;
+      band.Q.value = 0.45;
+      const low = context.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.value = 1500;
+      source.connect(band);
+      band.connect(low);
+      low.connect(output);
+      this.addModulation(output.gain, 0.11, 0.3);
+      this.addModulation(output.gain, 0.23, 0.16);
+      return band;
     });
 
     this.addNoiseLayer("breeze", this.whiteBuffer, (source, output) => {
@@ -190,7 +260,7 @@ export class Soundscape {
       source.connect(band);
       band.connect(high);
       high.connect(output);
-      this.addModulation(output.gain, 0.11, 0.035);
+      this.addModulation(output.gain, 0.11, 0.04);
       return band;
     });
 
@@ -289,7 +359,7 @@ export class Soundscape {
     }
     this.layers.crickets = { gain: cricketGain, filter: null, target: 0 };
 
-    for (const [name, level] of [["birds", 0], ["drops", 0], ["thunder", 0]]) {
+    for (const [name, level] of [["birds", 0], ["gulls", 0], ["drops", 0], ["thunder", 0]]) {
       const bus = context.createGain();
       bus.gain.value = level;
       bus.connect(this.master);
@@ -319,13 +389,19 @@ export class Soundscape {
     return fair && birdSeason && scene.nightFactor < 0.45 && scene.cloudCover < 88;
   }
 
-  isRainLike() {
-    const scene = this.scene?.scene;
-    return scene === "drizzle" || scene === "rain" || scene === "storm" || scene === "sleet";
+  shouldGulls() {
+    const scene = this.scene;
+    if (!scene || !scene.city || !scene.city.water) return false;
+    const fair = scene.scene === "clear" || scene.scene === "partly" || scene.scene === "cloudy";
+    return fair && scene.nightFactor < 0.5 && (scene.cloudCover ?? 0) < 90;
   }
 
-  isStorm() {
-    return this.scene?.scene === "storm";
+  isRainLike(sceneName = this.scene?.scene) {
+    return sceneName === "drizzle" || sceneName === "rain" || sceneName === "storm" || sceneName === "sleet";
+  }
+
+  isStorm(sceneName = this.scene?.scene) {
+    return sceneName === "storm";
   }
 
   applyScene(scene, immediate) {
@@ -337,31 +413,44 @@ export class Soundscape {
     const season = scene.season;
     const intensity = scene.intensity || 0;
     const windNorm = clamp((scene.windSpeed || 0) / 55, 0, 1.4);
-    const rainLike = this.isRainLike();
-    const storm = sceneName === "storm";
+    const rainLike = this.isRainLike(sceneName);
+    const storm = this.isStorm(sceneName);
     const snowLike = sceneName === "snow" || sceneName === "sleet";
     const fogLike = sceneName === "fog";
     const fair = sceneName === "clear" || sceneName === "partly" || sceneName === "cloudy";
 
-    let windLevel = 0.075 + 0.24 * windNorm + (storm ? 0.1 : 0) + (snowLike ? 0.04 : 0);
-    if (night > 0.6) windLevel *= 0.84;
-    const breezeLevel = fair ? 0.03 + 0.08 * windNorm + ((season === "spring" || season === "summer") ? 0.025 * daytime : 0) : 0.016 + 0.045 * windNorm;
-    const seasonFoliage = season === "summer" ? 0.072 : season === "autumn" ? 0.064 : season === "spring" ? 0.052 : 0.02;
-    let leavesLevel = (fair || fogLike) ? seasonFoliage * (0.45 + windNorm) * (fogLike ? 0.5 : 1) : 0.012;
-    if (windNorm > 0.6) leavesLevel += 0.035;
-    if (season === "winter" && !snowLike) leavesLevel *= 0.55;
-    let coldLevel = 0.018 + (snowLike ? 0.11 : 0) + (season === "winter" ? 0.055 * daytime : 0) + (fogLike ? 0.065 : 0) + (storm ? 0.05 : 0);
-    if (night > 0.6) coldLevel += 0.012;
+    const city = scene.city || null;
+    const trafficLevel = city ? (night > 0.6 ? 0.19 : 0.29) * (storm ? 0.8 : 1) : 0;
+    const murmurLevel = city ? (night > 0.6 ? 0.11 : 0.2) * (rainLike ? 0.7 : 1) : 0;
+    const wavesLevel = city && city.water ? (0.15 + 0.15 * windNorm) * (night > 0.6 ? 0.85 : 1) : 0;
 
-    const rainLevel = sceneName === "drizzle" ? 0.14 : sceneName === "rain" ? 0.15 + 0.34 * intensity : storm ? 0.44 : 0;
-    const rainHighLevel = rainLike ? (storm ? 0.09 : sceneName === "drizzle" ? 0.028 : 0.035 + 0.075 * intensity) : 0;
-    const rainLowLevel = storm ? 0.28 : (sceneName === "rain" && intensity > 0.7 ? 0.12 : 0);
+    let windLevel = 0.19 + 0.36 * windNorm + (storm ? 0.1 : 0) + (snowLike ? 0.04 : 0);
+    if (night > 0.6) windLevel *= 0.86;
+    let breezeLevel = fair ? 0.085 + 0.13 * windNorm + ((season === "spring" || season === "summer") ? 0.04 * daytime : 0) : 0.045 + 0.075 * windNorm;
+    const seasonFoliage = season === "summer" ? 0.16 : season === "autumn" ? 0.15 : season === "spring" ? 0.13 : 0.06;
+    let leavesLevel = (fair || fogLike) ? seasonFoliage * (0.45 + windNorm) * (fogLike ? 0.5 : 1) : 0.03;
+    if (windNorm > 0.6) leavesLevel += 0.065;
+    if (season === "winter" && !snowLike) leavesLevel *= 0.62;
+    let coldLevel = 0.05 + (snowLike ? 0.17 : 0) + (season === "winter" ? 0.09 * daytime : 0) + (fogLike ? 0.11 : 0) + (storm ? 0.07 : 0);
+    if (night > 0.6) coldLevel += 0.02;
+    if (!city) {
+      windLevel *= 1.35;
+      breezeLevel *= 1.35;
+      coldLevel *= 1.15;
+    }
+
+    const rainLevel = sceneName === "drizzle" ? 0.28 : sceneName === "rain" ? 0.3 + 0.48 * intensity : storm ? 0.62 : 0;
+    const rainHighLevel = rainLike ? (storm ? 0.16 : sceneName === "drizzle" ? 0.055 : 0.06 + 0.12 * intensity) : 0;
+    const rainLowLevel = storm ? 0.4 : (sceneName === "rain" && intensity > 0.7 ? 0.2 : 0);
     const cricketPossible = night > 0.56 && !rainLike && !snowLike && !storm && !fogLike;
     const cricketSeason = season === "summer" ? 1 : season === "spring" ? 0.72 : season === "autumn" ? 0.55 : 0.16;
-    const cricketLevel = cricketPossible ? 0.075 * cricketSeason * clamp(((scene.temperature ?? 15) + 2) / 16, 0.25, 1) : 0;
+    const cricketLevel = cricketPossible ? 0.17 * cricketSeason * clamp(((scene.temperature ?? 15) + 2) / 16, 0.25, 1) : 0;
 
     this.setLayerTarget("wind", windLevel, constant);
     this.setLayerTarget("breeze", breezeLevel, constant);
+    this.setLayerTarget("traffic", trafficLevel, constant);
+    this.setLayerTarget("murmur", murmurLevel, constant);
+    this.setLayerTarget("waves", wavesLevel, constant);
     this.setLayerTarget("rain", rainLevel, constant);
     this.setLayerTarget("rainHigh", rainHighLevel, constant);
     this.setLayerTarget("rainLow", rainLowLevel, constant);
@@ -373,9 +462,14 @@ export class Soundscape {
     if (windLayer?.filter) {
       windLayer.filter.frequency.setTargetAtTime(250 + windNorm * 360 + (storm ? 160 : 0), this.context.currentTime, constant);
     }
+    const trafficLayer = this.layers.traffic;
+    if (trafficLayer?.filter) {
+      trafficLayer.filter.frequency.setTargetAtTime(night > 0.6 ? 190 : 250, this.context.currentTime, constant);
+    }
 
-    this.setBusTarget("birds", this.shouldBirds() ? 0.82 : 0, constant);
-    const dropsBusLevel = rainLike && !document.hidden ? (sceneName === "drizzle" ? 0.34 : sceneName === "sleet" ? 0.3 : 0.55 + 0.35 * intensity) : 0;
+    this.setBusTarget("birds", this.shouldBirds() ? 0.9 : 0, constant);
+    this.setBusTarget("gulls", this.shouldGulls() ? 0.9 : 0, constant);
+    const dropsBusLevel = rainLike && !document.hidden ? (sceneName === "drizzle" ? 0.44 : sceneName === "sleet" ? 0.38 : 0.62 + 0.35 * intensity) : 0;
     this.setBusTarget("drops", dropsBusLevel, constant);
     this.setBusTarget("thunder", storm ? 1 : 0, constant);
   }
@@ -384,6 +478,7 @@ export class Soundscape {
     this.stopSchedulers();
     if (!this.enabled || document.hidden || !this.context) return;
     this.later(() => this.scheduleBirds(), 1500 + Math.random() * 2200);
+    this.later(() => this.scheduleGulls(), 2200 + Math.random() * 3200);
     this.later(() => this.scheduleDrops(), 180);
     this.later(() => this.scheduleThunder(), 1800 + Math.random() * 3200);
   }
@@ -414,6 +509,16 @@ export class Soundscape {
       this.later(() => this.scheduleBirds(), 1700 + Math.random() * 3600);
     } else {
       this.later(() => this.scheduleBirds(), 2400);
+    }
+  }
+
+  scheduleGulls() {
+    if (!this.enabled) return;
+    if (this.shouldGulls()) {
+      this.gull();
+      this.later(() => this.scheduleGulls(), 4200 + Math.random() * 5600);
+    } else {
+      this.later(() => this.scheduleGulls(), 2600);
     }
   }
 
@@ -472,7 +577,7 @@ export class Soundscape {
       const oscillator = context.createOscillator();
       oscillator.type = "sine";
       const gain = context.createGain();
-      const peak = 0.075 + Math.random() * 0.045;
+      const peak = 0.18 + Math.random() * 0.08;
       const frequency = base * (0.92 + Math.random() * 0.18);
       oscillator.frequency.setValueAtTime(frequency, start);
       oscillator.frequency.exponentialRampToValueAtTime(frequency * (1.2 + Math.random() * 0.24), start + 0.055);
@@ -492,6 +597,45 @@ export class Soundscape {
     }
   }
 
+  gull() {
+    const context = this.context;
+    if (!context || !this.buses.gulls) return;
+    const now = context.currentTime;
+    const pan = Math.random() * 1.3 - 0.65;
+    const calls = 1 + Math.floor(Math.random() * 3);
+    const base = 1320 + Math.random() * 320;
+    for (let index = 0; index < calls; index += 1) {
+      const start = now + index * (0.36 + Math.random() * 0.1);
+      const oscillator = context.createOscillator();
+      oscillator.type = "sawtooth";
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 1480;
+      band.Q.value = 1.6;
+      const gain = context.createGain();
+      const peak = 0.14 + Math.random() * 0.06;
+      const top = base * (0.94 + Math.random() * 0.14);
+      oscillator.frequency.setValueAtTime(top * 0.82, start);
+      oscillator.frequency.linearRampToValueAtTime(top * 1.12, start + 0.07);
+      oscillator.frequency.exponentialRampToValueAtTime(top * 0.62, start + 0.3);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.045);
+      gain.gain.exponentialRampToValueAtTime(peak * 0.55, start + 0.17);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
+      oscillator.connect(band);
+      band.connect(gain);
+      const panner = this.connectPanned(gain, this.buses.gulls, clamp(pan + (index % 2 ? 0.14 : -0.14), -1, 1));
+      oscillator.start(start);
+      oscillator.stop(start + 0.37);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        band.disconnect();
+        gain.disconnect();
+        if (panner) panner.disconnect();
+      };
+    }
+  }
+
   drop() {
     const context = this.context;
     if (!context || !this.buses.drops) return;
@@ -504,7 +648,7 @@ export class Soundscape {
     oscillator.frequency.setValueAtTime(frequency, now);
     oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.52, now + duration);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.035 + Math.random() * 0.05, now + 0.007);
+    gain.gain.exponentialRampToValueAtTime(0.1 + Math.random() * 0.1, now + 0.007);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
     const panner = this.connectPanned(gain, this.buses.drops, Math.random() * 1.5 - 0.75);
@@ -532,7 +676,7 @@ export class Soundscape {
     filter.frequency.exponentialRampToValueAtTime(62, now + duration * 0.8);
     filter.Q.value = 0.45;
     const noiseGain = context.createGain();
-    const peak = 0.42 + Math.random() * 0.16;
+    const peak = 0.6 + Math.random() * 0.18;
     noiseGain.gain.setValueAtTime(0.0001, now);
     noiseGain.gain.linearRampToValueAtTime(peak, now + 0.18);
     noiseGain.gain.exponentialRampToValueAtTime(peak * 0.42, now + 0.85);
